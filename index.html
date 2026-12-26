@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>SLINGSHOT RIVALS</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#111923;color:#fff;font-family:Inter,system-ui,Arial}
+#game{position:fixed;inset:0}canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none}
+.brand{position:absolute;left:22px;top:18px;font-weight:900;letter-spacing:.16em;font-size:15px;text-shadow:0 2px 12px #000}
+.panel{background:#101923c9;border:1px solid #ffffff25;border-radius:13px;padding:12px 15px;backdrop-filter:blur(10px);box-shadow:0 8px 28px #0005}
+#stats{position:absolute;top:55px;left:22px;display:flex;gap:9px}
+.stat small{display:block;color:#9fb1c1;font-size:9px;letter-spacing:.12em;font-weight:700}.stat strong{font-size:19px;font-variant-numeric:tabular-nums}
+#players{position:absolute;right:20px;top:20px;width:190px}
+#players h3{margin:0 0 8px;font-size:10px;letter-spacing:.15em;color:#9fb1c1}
+.player{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid #ffffff18;font-size:12px}
+#controls{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);width:min(560px,calc(100% - 28px));text-align:center}
+#hint{font-size:12px;color:#d8e4ec;margin-bottom:9px;text-shadow:0 2px 8px #000}
+#powerWrap{height:9px;background:#ffffff35;border-radius:9px;overflow:hidden;margin:0 auto 12px;max-width:300px}
+#power{height:100%;width:0;background:linear-gradient(90deg,#38d5a4,#e8db61,#ff794f);border-radius:9px}
+button{pointer-events:auto;border:0;border-radius:10px;background:#e8f0f5;color:#111923;padding:11px 18px;font-weight:800;letter-spacing:.04em;cursor:pointer}
+button.secondary{background:#ffffff20;color:#fff;border:1px solid #ffffff35}
+#menu{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(120deg,#07111dcc,#0b1b2dcc);z-index:5;padding:20px}
+#menuCard{width:min(470px,100%);padding:26px;border:1px solid #ffffff2b;border-radius:20px;background:#101b27ed;box-shadow:0 25px 90px #0009}
+h1{margin:0;font-size:35px;letter-spacing:.09em;font-weight:950}#menuCard p{color:#aebdca;line-height:1.5;font-size:13px}
+.field{display:flex;gap:8px;margin:16px 0}.field input{min-width:0;flex:1;background:#0b131d;border:1px solid #ffffff2b;color:white;border-radius:9px;padding:12px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{flex:1}
+#notice{font-size:11px;color:#8fa4b5;margin-top:14px;line-height:1.5}
+#mobile{display:none;position:absolute;bottom:22px;left:18px;right:18px;justify-content:space-between;pointer-events:none}
+#mobile button{pointer-events:auto;border-radius:50%;width:64px;height:64px;background:#111d2bcc;color:white;border:1px solid #ffffff55}
+@media(max-width:650px){#players{top:15px;right:12px;width:145px}.brand{left:12px;top:14px}#stats{left:12px;top:47px}.stat strong{font-size:15px}.panel{padding:9px 11px}#controls{bottom:105px}#mobile{display:flex}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div class="brand">SLINGSHOT <span style="color:#58dfb4">RIVALS</span></div>
+ <div id="stats">
+  <div class="panel stat"><small>DISTANCE</small><strong id="distance">0 m</strong></div>
+  <div class="panel stat"><small>LAUNCH POWER</small><strong id="powerText">0%</strong></div>
+ </div>
+ <div id="players" class="panel"><h3>RACE LOBBY · <span id="count">1/4</span></h3><div id="playerList"></div></div>
+ <div id="controls"><div id="hint">DRAG BACK FROM YOUR CAR TO AIM · RELEASE TO LAUNCH</div><div id="powerWrap"><div id="power"></div></div><button id="reset" class="secondary">RESET RUN</button></div>
+ <div id="mobile"><button id="left">↶</button><button id="launch">LAUNCH</button><button id="right">↷</button></div>
+</div>
+<div id="menu">
+ <div id="menuCard">
+  <div style="color:#59dfb4;font-size:10px;font-weight:800;letter-spacing:.2em;margin-bottom:9px">3D MULTIPLAYER PROTOTYPE</div>
+  <h1>SLINGSHOT<br>RIVALS</h1>
+  <p>Pull back, aim, and launch. Race up to three other drivers across a stunt course. This build includes solo practice and online rooms when hosted with the included server.</p>
+  <div class="field"><input id="name" maxlength="16" placeholder="Your driver name" value="Driver"><input id="room" maxlength="16" placeholder="Room code" value="RACE1" style="max-width:110px"></div>
+  <div class="actions"><button id="online">JOIN ONLINE ROOM</button><button id="solo" class="secondary">PRACTICE VS BOTS</button></div>
+  <div id="notice">Online play requires the included Node server to be running and a public deployment for friends outside your network. Solo practice works without a server. Desktop: drag with mouse. Mobile: use the launch and steering controls.</div>
+ </div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const mount=document.querySelector('#game');
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x8eb3c7); scene.fog=new THREE.Fog(0x8eb3c7,65,240);
+const camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,.1,500);
+camera.position.set(0,7,15);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;mount.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xe6f4ff,0x56616a,2));
+const sun=new THREE.DirectionalLight(0xfff1d7,3.2);sun.position.set(-25,45,20);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
+const mat=(c,r=.7,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const asphalt=mat(0x303940,.94), white=mat(0xe7ecec,.7), grass=mat(0x627e67,1), yellow=mat(0xffc34a,.55,.15);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(500,500),grass);ground.rotation.x=-Math.PI/2;ground.position.y=-.35;ground.receiveShadow=true;scene.add(ground);
+const road=new THREE.Mesh(new THREE.BoxGeometry(18,.35,260),asphalt);road.position.set(0,-.12,-95);road.receiveShadow=true;scene.add(road);
+for(let z=25;z>-220;z-=12){let stripe=new THREE.Mesh(new THREE.BoxGeometry(.22,.025,5),white);stripe.position.set(0,.07,z);scene.add(stripe)}
+// side barriers, distant hills and trackside pylons
+for(let z=30;z>-230;z-=18){for(let x of [-9.5,9.5]){let b=new THREE.Mesh(new THREE.BoxGeometry(.55,1.15,12),mat(0x657783));b.position.set(x,.45,z);b.castShadow=true;scene.add(b)}}
+for(let i=0;i<38;i++){let h=8+Math.random()*23;let hill=new THREE.Mesh(new THREE.ConeGeometry(9+Math.random()*12,h,5),mat(i%2?0x718c85:0x879b91,1));hill.position.set((Math.random()-.5)*180,h/2-1,-Math.random()*260-20);scene.add(hill)}
+// ramps and target gates
+const ramp=new THREE.Mesh(new THREE.BoxGeometry(10,.7,10),mat(0x596873));ramp.position.set(0,1.0,-65);ramp.rotation.x=-.22;ramp.castShadow=true;scene.add(ramp);
+for(let z=-105;z>-205;z-=35){let ring=new THREE.Mesh(new THREE.TorusGeometry(4,.22,12,40),yellow);ring.position.set(0,5,z);ring.rotation.x=Math.PI/2;scene.add(ring)}
+// car builder
+const colors=[0xff4d3d,0x31a9ff,0xf3c44e,0x9b72e8];
+function makeCar(color){let g=new THREE.Group();let body=new THREE.Mesh(new THREE.BoxGeometry(2.15,.62,4.1),mat(color,.32,.55));body.position.y=.75;body.castShadow=true;g.add(body);
+let cabin=new THREE.Mesh(new THREE.BoxGeometry(1.55,.72,1.9),mat(0x182c3c,.2,.35));cabin.position.set(0,1.35,-.15);cabin.castShadow=true;g.add(cabin);
+let glass=new THREE.Mesh(new THREE.BoxGeometry(1.42,.48,1.72),new THREE.MeshStandardMaterial({color:0x7ea5b8,metalness:.5,roughness:.15,transparent:true,opacity:.72}));glass.position.set(0,1.4,-.15);g.add(glass);
+for(let x of [-1.08,1.08])for(let z of [-1.35,1.35]){let w=new THREE.Mesh(new THREE.CylinderGeometry(.43,.43,.28,20),mat(0x101316,.95));w.rotation.z=Math.PI/2;w.position.set(x,.48,z);w.castShadow=true;g.add(w)}
+let nose=new THREE.Mesh(new THREE.BoxGeometry(1.7,.16,.12),mat(0xdce6e8,.4,.3));nose.position.set(0,.75,-2.08);g.add(nose);
+return g}
+const players=new Map();let me=null,mode='solo',ws=null,dragging=false,dragStart=null,power=0,angle=0,launched=false,velocity=new THREE.Vector3(),distance=0,lastSend=0;
+function addPlayer(id,name,color,local=false){if(players.has(id))return players.get(id);let car=makeCar(color);scene.add(car);let p={id,name,color,car,pos:new THREE.Vector3((players.size-1.5)*3,0,4),vel:new THREE.Vector3(),launched:false,dist:0,local};car.position.copy(p.pos);players.set(id,p);return p}
+function removePlayer(id){let p=players.get(id);if(p){scene.remove(p.car);players.delete(id)}}
+function lobby(){document.querySelector('#count').textContent=players.size+'/4';document.querySelector('#playerList').innerHTML=[...players.values()].map(p=>`<div class="player"><span>${p.local?'★ ':''}${p.name}</span><b>${Math.floor(p.dist)}m</b></div>`).join('')}
+function resetPlayer(p){p.pos.set((([...players.keys()].indexOf(p.id))-1.5)*3,0,4);p.vel.set(0,0,0);p.launched=false;p.dist=0;p.car.position.copy(p.pos);p.car.rotation.set(0,0,0)}
+function launchPlayer(p,pow,ang){p.launched=true;let strength=17+pow*39;p.vel.set(Math.sin(ang)*strength*.42,2.5+pow*7,-strength);p.car.rotation.y=ang}
+function setMe(p){me=p;resetPlayer(p);lobby()}
+function startSolo(){mode='solo';players.clear();for(let i=0;i<4;i++){let p=addPlayer('bot'+i,i===0?'YOU':['Mika','Alex','Rory'][i-1],colors[i],i===0);if(i===0)me=p;else p.bot=true}document.querySelector('#menu').style.display='none';lobby()}
+function connect(){mode='online';let name=document.querySelector('#name').value.trim()||'Driver',room=document.querySelector('#room').value.trim()||'RACE1';let proto=location.protocol==='https:'?'wss':'ws';let url=(location.hostname==='localhost'||location.hostname==='127.0.0.1')?`${proto}://${location.host}`:`${proto}://${location.host}`;try{ws=new WebSocket(url)}catch(e){alert('Could not connect. Start the included server first.');return}
+ws.onopen=()=>ws.send(JSON.stringify({type:'join',name,room}));ws.onmessage=e=>{let m=JSON.parse(e.data);if(m.type==='welcome'){for(let q of m.players){let p=addPlayer(q.id,q.name,colors[q.slot%4],q.id===m.id);if(q.id===m.id)setMe(p)}document.querySelector('#menu').style.display='none';}
+if(m.type==='joined'){let p=addPlayer(m.player.id,m.player.name,colors[m.player.slot%4]);lobby()}
+if(m.type==='left'){removePlayer(m.id);lobby()}
+if(m.type==='state'){for(let q of m.players){let p=players.get(q.id)||addPlayer(q.id,q.name,colors[q.slot%4]);if(!p.local){p.pos.set(q.x,q.y,q.z);p.car.position.copy(p.pos);p.car.rotation.y=q.rot;p.dist=q.dist;p.launched=q.launched}}lobby()}
+if(m.type==='launch'){let p=players.get(m.id);if(p&&!p.local){launchPlayer(p,m.power,m.angle)}}
+};ws.onerror=()=>{alert('Online connection failed. Is the game server running?');document.querySelector('#menu').style.display='flex'};ws.onclose=()=>{}}
+document.querySelector('#solo').onclick=startSolo;document.querySelector('#online').onclick=connect;
+function localLaunch(){if(!me||me.launched)return;launchPlayer(me,Math.max(.08,power),angle);if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'launch',power:Math.max(.08,power),angle}));power=0;dragging=false}
+document.querySelector('#reset').onclick=()=>{if(me){resetPlayer(me);if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'reset'}));distance=0;launched=false}};
+renderer.domElement.addEventListener('pointerdown',e=>{if(!me||me.launched)return;dragging=true;dragStart={x:e.clientX,y:e.clientY};renderer.domElement.setPointerCapture(e.pointerId)});
+renderer.domElement.addEventListener('pointermove',e=>{if(!dragging||!dragStart)return;let dx=e.clientX-dragStart.x,dy=e.clientY-dragStart.y;power=Math.min(1,Math.max(0,Math.hypot(dx,dy)/180));angle=Math.max(-.75,Math.min(.75,dx/240));document.querySelector('#power').style.width=(power*100)+'%';document.querySelector('#powerText').textContent=Math.round(power*100)+'%'});
+renderer.domElement.addEventListener('pointerup',()=>{if(dragging)localLaunch()});
+document.querySelector('#launch').onclick=localLaunch;document.querySelector('#left').onclick=()=>angle=Math.max(-.75,angle-.12);document.querySelector('#right').onclick=()=>angle=Math.min(.75,angle+.12);
+function animate(t){requestAnimationFrame(animate);let dt=Math.min(.035,(t-(animate.last||t))/1000);animate.last=t;
+for(let p of players.values()){if(p.bot&&!p.launched&&Math.random()<.0025)launchPlayer(p,.45+Math.random()*.5,(Math.random()-.5)*.4);
+if(p.launched){p.vel.y-=9.8*dt;p.pos.addScaledVector(p.vel,dt);p.vel.multiplyScalar(1-.12*dt);if(p.pos.y<0){p.pos.y=0;p.vel.y=Math.abs(p.vel.y)*.38;if(Math.abs(p.vel.y)<1.2)p.vel.y=0}if(p.pos.z< -230||p.pos.y>55){p.launched=false}p.car.position.copy(p.pos);p.car.rotation.x=Math.atan2(p.vel.y,Math.max(1,-p.vel.z))*.22;p.car.rotation.y=Math.atan2(p.vel.x,-p.vel.z);p.dist=Math.max(p.dist,Math.max(0,-p.pos.z+4));}
+}
+if(me){distance=me.dist;document.querySelector('#distance').textContent=Math.floor(distance)+' m';camera.position.lerp(new THREE.Vector3(me.pos.x*.35,7+Math.max(0,me.pos.y*.22),me.pos.z+15),.045);camera.lookAt(me.pos.x*.45,1.5+me.pos.y*.4,me.pos.z-14)}
+if(ws&&ws.readyState===1&&me&&t-lastSend>80){ws.send(JSON.stringify({type:'state',x:me.pos.x,y:me.pos.y,z:me.pos.z,rot:me.car.rotation.y,dist:me.dist,launched:me.launched}));lastSend=t}
+lobby();renderer.render(scene,camera)}
+requestAnimationFrame(animate);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body></html>
